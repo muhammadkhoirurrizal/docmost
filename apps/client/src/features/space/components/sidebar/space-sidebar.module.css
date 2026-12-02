@@ -22,11 +22,26 @@
 .sectionPages {
     margin-bottom: 0;
     overflow-y: hidden;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 
     .pages {
+        flex: 1;
+        min-height: 0;
         height: 100%;
         padding-bottom: 26px;
     }
+}
+
+.topToggleRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: calc(var(--mantine-spacing-md) + rem(2px));
+    padding-right: var(--mantine-spacing-md);
+    padding-bottom: rem(4px);
 }
 
 .menuItems {

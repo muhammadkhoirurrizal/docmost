@@ -115,7 +115,7 @@ export default function SpaceTree({ spaceId, readOnly }: SpaceTreeProps) {
   const [openTreeNodes, setOpenTreeNodes] = useAtom<OpenMap>(openTreeNodesAtom);
   const rootElement = useRef<HTMLDivElement>();
   const [isRootReady, setIsRootReady] = useState(false);
-  const { ref: sizeRef, width, height: _height } = useElementSize();
+  const { ref: sizeRef, width, height } = useElementSize();
   const mergedRef = useMergedRef((element) => {
     rootElement.current = element;
     if (element && !isRootReady) {
@@ -267,7 +267,7 @@ export default function SpaceTree({ spaceId, readOnly }: SpaceTreeProps) {
           disableEdit={readOnly}
           {...controllers}
           width={width}
-          height={rootElement.current.clientHeight}
+          height={height || rootElement.current.clientHeight}
           ref={(ref) => {
             treeApiRef.current = ref;
             if (ref) {
@@ -407,8 +407,26 @@ function Node({ node, style, dragHandle, tree }: NodeRendererProps<any>) {
 
   const isFolder = node.data.icon === "📁";
   const pageUrl = buildPageUrl(spaceSlug, node.data.slugId, node.data.name);
+  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleNodePointerDown = (e: React.PointerEvent) => {
+    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+  };
+
+  const handleNodeDragStart = (e: React.DragEvent) => {
+    // Prevent accidental micro-drag when clicking a folder to open/close it
+    if (isFolder && pointerDownPosRef.current) {
+      const dx = Math.abs(e.clientX - pointerDownPosRef.current.x);
+      const dy = Math.abs(e.clientY - pointerDownPosRef.current.y);
+      if (dx < 6 && dy < 6) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
+  };
 
   const handleNodeClick = (e: React.MouseEvent) => {
+    pointerDownPosRef.current = null;
     if (isFolder) {
       e.preventDefault();
       e.stopPropagation();
@@ -431,6 +449,8 @@ function Node({ node, style, dragHandle, tree }: NodeRendererProps<any>) {
         {...(!isFolder ? { to: pageUrl } : {})}
         // @ts-ignore
         ref={node.isEditing ? null : dragHandle}
+        onPointerDown={handleNodePointerDown}
+        onDragStart={handleNodeDragStart}
         onClick={handleNodeClick}
         onMouseEnter={!isFolder ? prefetchPage : undefined}
         onMouseLeave={!isFolder ? cancelPagePrefetch : undefined}
@@ -988,6 +1008,12 @@ function PageArrow({ node, onExpandTree }: PageArrowProps) {
       size={20}
       variant="subtle"
       c="gray"
+      draggable={false}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDragStart={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();

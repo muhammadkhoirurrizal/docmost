@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Collapse,
   Group,
   Menu,
   Text,
@@ -9,6 +10,8 @@ import {
 import {
   IconArchive,
   IconArrowDown,
+  IconChevronDown,
+  IconChevronUp,
   IconDots,
   IconFileDescription,
   IconFileExport,
@@ -29,7 +32,7 @@ import { TreeApi } from "react-arborist";
 import { SpaceTreeNode } from "@/features/page/tree/types.ts";
 import { Link, useLocation, useParams } from "react-router-dom";
 import clsx from "clsx";
-import { useDisclosure } from "@mantine/hooks";
+import { useDisclosure, useLocalStorage } from "@mantine/hooks";
 import SpaceSettingsModal from "@/features/space/components/settings-modal.tsx";
 import { useGetSpaceBySlugQuery } from "@/features/space/queries/space-query.ts";
 import { getSpaceUrl } from "@/lib/config.ts";
@@ -54,6 +57,10 @@ export function SpaceSidebar() {
   const location = useLocation();
   const [opened, { open: openSettings, close: closeSettings }] =
     useDisclosure(false);
+  const [isTopMenuCollapsed, setIsTopMenuCollapsed] = useLocalStorage<boolean>({
+    key: "docmost.sidebarTopCollapsed",
+    defaultValue: false,
+  });
   const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
   const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
   const userRole = useUserRole();
@@ -95,7 +102,35 @@ export function SpaceSidebar() {
         </div>
 
         <div className={classes.section}>
-          <div className={classes.menuItems}>
+          <div className={classes.topToggleRow}>
+            <Text size="xs" fw={500} c="dimmed">
+              {t("Menu")}
+            </Text>
+            <Tooltip
+              label={isTopMenuCollapsed ? t("Expand menu") : t("Collapse menu")}
+              withArrow
+              position="right"
+            >
+              <ActionIcon
+                variant="subtle"
+                size={18}
+                color="gray"
+                aria-label={
+                  isTopMenuCollapsed ? t("Expand menu") : t("Collapse menu")
+                }
+                onClick={() => setIsTopMenuCollapsed((v) => !v)}
+              >
+                {isTopMenuCollapsed ? (
+                  <IconChevronDown size={14} />
+                ) : (
+                  <IconChevronUp size={14} />
+                )}
+              </ActionIcon>
+            </Tooltip>
+          </div>
+
+          <Collapse in={!isTopMenuCollapsed}>
+            <div className={classes.menuItems}>
             <UnstyledButton
               component={Link}
               to={getSpaceUrl(spaceSlug)}
@@ -230,10 +265,13 @@ export function SpaceSidebar() {
                   )}
               </>
             )}
-          </div>
+            </div>
+          </Collapse>
         </div>
 
-        <FavoriteSidebarList spaceId={space.id} spaceSlug={space.slug} />
+        {!isTopMenuCollapsed && (
+          <FavoriteSidebarList spaceId={space.id} spaceSlug={space.slug} />
+        )}
 
         <div className={clsx(classes.section, classes.sectionPages)}>
           <Group className={classes.pagesHeader} justify="space-between">
