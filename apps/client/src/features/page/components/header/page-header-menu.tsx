@@ -1,10 +1,13 @@
-import { ActionIcon, Badge, Group, Menu, Text, Tooltip, Loader } from "@mantine/core";
+import { ActionIcon, Badge, Group, Loader, Menu, Text, Tooltip } from "@mantine/core";
 import { useEditorState } from "@tiptap/react";
 import {
   IconArchive,
   IconArrowRight,
   IconArrowsHorizontal,
   IconBulb,
+  IconCloudCheck,
+  IconCloudOff,
+  IconCloudUpload,
   IconDots,
   IconFileExport,
   IconFiles,
@@ -21,8 +24,6 @@ import {
 } from "@tabler/icons-react";
 import { WebSocketStatus } from "@hocuspocus/provider";
 import React, { useEffect, useState } from "react";
-import { exportPage } from "@/features/page/services/page-service.ts";
-import { ExportFormat } from "@/features/page/types/page.types.ts";
 import useToggleAside from "@/hooks/use-toggle-aside.tsx";
 import { useAtom, useAtomValue } from "jotai";
 import { historyAtoms } from "@/features/page-history/atoms/history-atoms.ts";
@@ -50,9 +51,10 @@ import { PageWidthToggle } from "@/features/user/components/page-width-pref.tsx"
 import { Trans, useTranslation } from "react-i18next";
 import ExportModal from "@/components/common/export-modal";
 import {
-  lastSavedPageAtom,
   pageEditorAtom,
+  pageSyncStatusAtom,
   yjsConnectionStatusAtom,
+  yjsReconnectFnAtom,
 } from "@/features/editor/atoms/editor-atoms.ts";
 import { formattedDate } from "@/lib/time.ts";
 import { PageStateSegmentedControl } from "@/features/user/components/page-state-pref.tsx";
@@ -77,30 +79,16 @@ export default function PageHeaderMenu({ readOnly }: PageHeaderMenuProps) {
   const toggleAside = useToggleAside();
   const userRole = useUserRole();
   const [yjsConnectionStatus] = useAtom(yjsConnectionStatusAtom);
-  const [lastSavedPage, setLastSavedPage] = useAtom(lastSavedPageAtom);
+  const pageSyncStatus = useAtomValue(pageSyncStatusAtom);
+  const yjsReconnectFn = useAtomValue(yjsReconnectFnAtom);
   const { pageSlug } = useParams();
   const slugId = extractPageSlugId(pageSlug);
   const { data: page } = usePageQuery({ pageId: slugId });
   const currentPageId = page?.id ?? slugId;
-  const showSavedIndicator = lastSavedPage?.id === currentPageId;
-  const savedPageTitle = showSavedIndicator ? lastSavedPage.title : "";
-  const savedAt = showSavedIndicator ? lastSavedPage.savedAt : undefined;
   const { data: suggestions } = usePageSuggestionsQuery(currentPageId);
   const pendingCount = (suggestions ?? []).filter(
     (s) => s.status === SuggestionStatus.PENDING,
   ).length;
-
-  useEffect(() => {
-    if (!savedAt) return;
-
-    const timeout = window.setTimeout(() => {
-      setLastSavedPage((current) =>
-        current?.savedAt === savedAt ? null : current,
-      );
-    }, 5000);
-
-    return () => window.clearTimeout(timeout);
-  }, [savedAt, setLastSavedPage]);
 
   useHotkeys(
     [
@@ -124,15 +112,59 @@ export default function PageHeaderMenu({ readOnly }: PageHeaderMenuProps) {
 
   return (
     <>
-      {yjsConnectionStatus === "disconnected" && (
+      {yjsConnectionStatus === WebSocketStatus.Connecting && (
         <Tooltip
-          label={t("Real-time editor connection lost. Retrying...")}
+          label={t("Reconnecting to real-time editor...")}
           openDelay={250}
           withArrow
         >
-          <ActionIcon variant="default" c="red" style={{ border: "none" }}>
+          <ActionIcon variant="default" c="yellow" style={{ border: "none" }}>
+            <Loader size={16} color="yellow" />
+          </ActionIcon>
+        </Tooltip>
+      )}
+      {yjsConnectionStatus === WebSocketStatus.Disconnected && (
+        <Tooltip
+          label={t("Real-time editor connection lost. Click to retry.")}
+          openDelay={250}
+          withArrow
+        >
+          <ActionIcon
+            variant="default"
+            c="red"
+            style={{ border: "none" }}
+            onClick={() => yjsReconnectFn?.()}
+            aria-label={t("Retry connection")}
+          >
             <IconWifiOff size={20} stroke={2} />
           </ActionIcon>
+        </Tooltip>
+      )}
+      {!userRole.isVisitor && !readOnly && pageSyncStatus === "saving" && (
+        <Tooltip label={t("Syncing changes...")} openDelay={250} withArrow>
+          <Group gap={4} wrap="nowrap" c="dimmed">
+            <IconCloudUpload size={16} stroke={1.8} />
+            <Text size="xs">{t("Syncing...")}</Text>
+          </Group>
+        </Tooltip>
+      )}
+      {!userRole.isVisitor && !readOnly && pageSyncStatus === "saved" && (
+        <Tooltip label={t("All changes synced")} openDelay={250} withArrow>
+          <Group gap={4} wrap="nowrap" c="dimmed">
+            <IconCloudCheck size={16} stroke={1.8} />
+          </Group>
+        </Tooltip>
+      )}
+      {!userRole.isVisitor && !readOnly && pageSyncStatus === "offline" && (
+        <Tooltip
+          label={t("Offline — changes will sync when reconnected")}
+          openDelay={250}
+          withArrow
+        >
+          <Group gap={4} wrap="nowrap" c="orange">
+            <IconCloudOff size={16} stroke={1.8} />
+            <Text size="xs">{t("Offline")}</Text>
+          </Group>
         </Tooltip>
       )}
       {!userRole.isVisitor && !readOnly && (
@@ -140,11 +172,6 @@ export default function PageHeaderMenu({ readOnly }: PageHeaderMenuProps) {
           <PageStateSegmentedControl size="xs" pageId={currentPageId} />
           <ShareModal readOnly={readOnly} />
         </>
-      )}
-      {!userRole.isVisitor && showSavedIndicator && (
-        <Badge color="green" variant="light" size="sm">
-          {t("Page {{title}} Saved", { title: savedPageTitle })}
-        </Badge>
       )}
 
       <Tooltip label={t("Comments")} openDelay={250} withArrow>
@@ -207,7 +234,6 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
   const toggleAside = useToggleAside();
   const [, setHistoryModalOpen] = useAtom(historyAtoms);
   const { spaceSlug, pageSlug } = useParams();
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const navigate = useNavigate();
   const { data: page, isLoading: _isLoading } = usePageQuery({
     pageId: extractPageSlugId(pageSlug),
@@ -308,37 +334,6 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
         },
       },
     );
-  };
-
-  const handleExportPdfDirect = async () => {
-    if (isExportingPdf) return;
-    setIsExportingPdf(true);
-
-    try {
-      await exportPage({
-        pageId: page.id,
-        format: ExportFormat.PDF,
-        includeChildren: false,
-        includeAttachments: false,
-      });
-    } catch (err: any) {
-      let msg = err.response?.data?.message || err.message;
-      if (err.response?.data instanceof Blob) {
-        try {
-          const text = await err.response.data.text();
-          const parsed = JSON.parse(text);
-          msg = parsed.message || text;
-        } catch {
-          msg = "Export failed";
-        }
-      }
-      notifications.show({
-        message: t("Export failed: ") + msg,
-        color: "red",
-      });
-    } finally {
-      setIsExportingPdf(false);
-    }
   };
 
   const openHistoryModal = () => {
@@ -450,14 +445,6 @@ function PageActionMenu({ readOnly }: PageActionMenuProps) {
                 onClick={openExportModal}
               >
                 {t("Export")}
-              </Menu.Item>
-
-              <Menu.Item
-                leftSection={isExportingPdf ? <Loader size={14} /> : <IconFileExport size={16} />}
-                onClick={handleExportPdfDirect}
-                disabled={isExportingPdf}
-              >
-                {isExportingPdf ? t("Exporting...") : t("Export PDF")}
               </Menu.Item>
 
               {!readOnly && (
