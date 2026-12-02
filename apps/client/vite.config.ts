@@ -46,27 +46,6 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (!id.includes("node_modules")) return;
 
-            if (
-              id.includes("/react/") ||
-              id.includes("/react-dom/") ||
-              id.includes("/react-router") ||
-              id.includes("/scheduler/")
-            ) {
-              return "vendor-react";
-            }
-            if (id.includes("/@mantine/")) {
-              return "vendor-mantine";
-            }
-            if (
-              id.includes("/@tiptap/") ||
-              id.includes("/prosemirror-") ||
-              id.includes("/@hocuspocus/") ||
-              id.includes("/yjs/") ||
-              id.includes("/y-prosemirror/") ||
-              id.includes("/y-indexeddb/")
-            ) {
-              return "vendor-editor";
-            }
             if (id.includes("/@excalidraw/")) {
               return "vendor-excalidraw";
             }
@@ -78,13 +57,6 @@ export default defineConfig(({ mode }) => {
             }
             if (id.includes("/katex/")) {
               return "vendor-katex";
-            }
-            if (
-              id.includes("/@dnd-kit/") ||
-              id.includes("/react-dnd/") ||
-              id.includes("/react-arborist/")
-            ) {
-              return "vendor-dnd";
             }
           },
         },
