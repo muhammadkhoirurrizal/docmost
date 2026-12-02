@@ -299,7 +299,7 @@ export class PageService {
 
     if (isDuplicateInSameSpace) {
       // For duplicate in same space, position right after the original page
-      nextPosition = generateJitteredKeyBetween(rootPage.position, null);
+      nextPosition = generateJitteredKeyBetween(rootPage.position || null, null);
     } else {
       // For copy to different space, position at the end
       nextPosition = await this.nextPagePosition(spaceId);
@@ -309,8 +309,22 @@ export class PageService {
       includeContent: true,
     });
 
+    // Ensure parents appear before their children for FK-safe bulk insert
+    const orderedPages: typeof pages = [];
+    const visited = new Set<string>();
+    const byId = new Map(pages.map((p) => [p.id, p]));
+    const visit = (p: (typeof pages)[number]) => {
+      if (visited.has(p.id)) return;
+      if (p.parentPageId && p.id !== rootPage.id && byId.has(p.parentPageId)) {
+        visit(byId.get(p.parentPageId));
+      }
+      visited.add(p.id);
+      orderedPages.push(p);
+    };
+    pages.forEach(visit);
+
     const pageMap = new Map<string, CopyPageMapEntry>();
-    pages.forEach((page) => {
+    orderedPages.forEach((page) => {
       pageMap.set(page.id, {
         newPageId: uuid7(),
         newSlugId: generateSlugId(),
@@ -321,72 +335,81 @@ export class PageService {
     const attachmentMap = new Map<string, ICopyPageAttachment>();
 
     const insertablePages: InsertablePage[] = await Promise.all(
-      pages.map(async (page) => {
+      orderedPages.map(async (page) => {
         const pageContent = getProsemirrorContent(page.content);
         const pageFromMap = pageMap.get(page.id);
 
-        const doc = jsonToNode(pageContent);
-        const prosemirrorDoc = removeMarkTypeFromDoc(doc, 'comment');
+        let prosemirrorJson: any = pageContent;
+        let textContent = '';
+        let ydoc: Buffer | null = null;
 
-        const attachmentIds = getAttachmentIds(prosemirrorDoc.toJSON());
+        try {
+          const doc = jsonToNode(pageContent);
+          const prosemirrorDoc = removeMarkTypeFromDoc(doc, 'comment');
 
-        if (attachmentIds.length > 0) {
-          attachmentIds.forEach((attachmentId: string) => {
-            const newPageId = pageFromMap.newPageId;
-            const newAttachmentId = uuid7();
-            attachmentMap.set(attachmentId, {
-              newPageId: newPageId,
-              oldPageId: page.id,
-              oldAttachmentId: attachmentId,
-              newAttachmentId: newAttachmentId,
-            });
+          const attachmentIds = getAttachmentIds(prosemirrorDoc.toJSON());
 
-            prosemirrorDoc.descendants((node: PMNode) => {
-              if (isAttachmentNode(node.type.name)) {
-                if (node.attrs.attachmentId === attachmentId) {
-                  //@ts-ignore
-                  node.attrs.attachmentId = newAttachmentId;
+          if (attachmentIds.length > 0) {
+            attachmentIds.forEach((attachmentId: string) => {
+              const newPageId = pageFromMap.newPageId;
+              const newAttachmentId = uuid7();
+              attachmentMap.set(attachmentId, {
+                newPageId: newPageId,
+                oldPageId: page.id,
+                oldAttachmentId: attachmentId,
+                newAttachmentId: newAttachmentId,
+              });
 
-                  if (node.attrs.src) {
+              prosemirrorDoc.descendants((node: PMNode) => {
+                if (isAttachmentNode(node.type.name)) {
+                  if (node.attrs.attachmentId === attachmentId) {
                     //@ts-ignore
-                    node.attrs.src = node.attrs.src.replace(
-                      attachmentId,
-                      newAttachmentId,
-                    );
-                  }
-                  if (node.attrs.src) {
-                    //@ts-ignore
-                    node.attrs.src = node.attrs.src.replace(
-                      attachmentId,
-                      newAttachmentId,
-                    );
+                    node.attrs.attachmentId = newAttachmentId;
+
+                    if (node.attrs.src) {
+                      //@ts-ignore
+                      node.attrs.src = node.attrs.src.replace(
+                        attachmentId,
+                        newAttachmentId,
+                      );
+                    }
                   }
                 }
-              }
+              });
             });
-          });
-        }
-
-        // Update internal page links in mention nodes
-        prosemirrorDoc.descendants((node: PMNode) => {
-          if (
-            node.type.name === 'mention' &&
-            node.attrs.entityType === 'page'
-          ) {
-            const referencedPageId = node.attrs.entityId;
-
-            // Check if the referenced page is within the pages being copied
-            if (referencedPageId && pageMap.has(referencedPageId)) {
-              const mappedPage = pageMap.get(referencedPageId);
-              //@ts-ignore
-              node.attrs.entityId = mappedPage.newPageId;
-              //@ts-ignore
-              node.attrs.slugId = mappedPage.newSlugId;
-            }
           }
-        });
 
-        const prosemirrorJson = prosemirrorDoc.toJSON();
+          // Update internal page links in mention nodes
+          prosemirrorDoc.descendants((node: PMNode) => {
+            if (
+              node.type.name === 'mention' &&
+              node.attrs.entityType === 'page'
+            ) {
+              const referencedPageId = node.attrs.entityId;
+
+              // Check if the referenced page is within the pages being copied
+              if (referencedPageId && pageMap.has(referencedPageId)) {
+                const mappedPage = pageMap.get(referencedPageId);
+                //@ts-ignore
+                node.attrs.entityId = mappedPage.newPageId;
+                //@ts-ignore
+                node.attrs.slugId = mappedPage.newSlugId;
+              }
+            }
+          });
+
+          prosemirrorJson = prosemirrorDoc.toJSON();
+          textContent = jsonToText(prosemirrorJson);
+          ydoc = createYdocFromJson(prosemirrorJson);
+        } catch (err) {
+          this.logger.error(
+            `Duplicate page: failed to transform ProseMirror content for page ${page.id}`,
+            err,
+          );
+          prosemirrorJson = pageContent;
+          textContent = '';
+          ydoc = null;
+        }
 
         // Add "Copy of " prefix to the root page title only for duplicates in same space
         let title = page.title;
@@ -401,8 +424,8 @@ export class PageService {
           title: title,
           icon: page.icon,
           content: prosemirrorJson,
-          textContent: jsonToText(prosemirrorJson),
-          ydoc: createYdocFromJson(prosemirrorJson),
+          textContent,
+          ydoc,
           position: page.id === rootPage.id ? nextPosition : page.position,
           spaceId: spaceId,
           workspaceId: page.workspaceId,

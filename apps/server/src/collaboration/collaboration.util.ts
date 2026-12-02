@@ -42,13 +42,47 @@ import {
   ColumnGroup,
   KanbanBoard,
   TiptapDate,
+  TwineEditor,
 } from '@docmost/editor-ext';
-import { generateText, getSchema, JSONContent } from '@tiptap/core';
+import {
+  Node as TiptapNode,
+  mergeAttributes,
+  generateText,
+  getSchema,
+  JSONContent,
+} from '@tiptap/core';
 import { generateHTML, generateJSON } from '../common/helpers/prosemirror/html';
 // @tiptap/html library works best for generating prosemirror json state but not HTML
 // see: https://github.com/ueberdosis/tiptap/issues/5352
 // see:https://github.com/ueberdosis/tiptap/issues/4089
 import { Node } from '@tiptap/pm/model';
+
+const InsertLink = TiptapNode.create({
+  name: 'insertLink',
+  group: 'block',
+  atom: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      type: { default: 'page' },
+      pageId: { default: null },
+      url: { default: null },
+      title: { default: '' },
+      icon: { default: null },
+      slugId: { default: null },
+      manualTitle: { default: false },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'insert-link' }];
+  },
+
+  renderHTML({ HTMLAttributes }) {
+    return ['insert-link', mergeAttributes(HTMLAttributes)];
+  },
+});
 
 export const tiptapExtensions = [
   StarterKit.configure({
@@ -100,6 +134,8 @@ export const tiptapExtensions = [
   ColumnGroup,
   KanbanBoard,
   TiptapDate,
+  TwineEditor,
+  InsertLink,
 ] as any;
 
 export function jsonToHtml(tiptapJson: any) {

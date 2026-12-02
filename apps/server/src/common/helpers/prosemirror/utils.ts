@@ -89,12 +89,20 @@ export function extractUserMentionIdsFromJson(json: any): string[] {
 }
 
 export function getProsemirrorContent(content: any) {
-  return (
-    content ?? {
-      type: 'doc',
-      content: [{ type: 'paragraph', attrs: { textAlign: 'left' } }],
-    }
-  );
+  if (
+    content &&
+    typeof content === 'object' &&
+    content.type === 'doc' &&
+    Array.isArray(content.content) &&
+    content.content.length > 0
+  ) {
+    return content;
+  }
+
+  return {
+    type: 'doc',
+    content: [{ type: 'paragraph', attrs: { textAlign: 'left' } }],
+  };
 }
 
 export function isAttachmentNode(nodeType: string) {
