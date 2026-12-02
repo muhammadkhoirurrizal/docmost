@@ -16,7 +16,9 @@ export type PageSyncStatus = "idle" | "saving" | "saved" | "offline";
 
 export const pageSyncStatusAtom = atom<PageSyncStatus>("idle");
 
-export const yjsReconnectFnAtom = atom<(() => void) | null>(null);
+export const yjsReconnectFnAtom = atom<{ fn: (() => void) | null }>({
+  fn: null,
+});
 
 export const unsavedPageChangesAtom = atom<Record<string, boolean>>({});
 

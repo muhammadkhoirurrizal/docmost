@@ -133,7 +133,7 @@ export default function PageHeaderMenu({ readOnly }: PageHeaderMenuProps) {
             variant="default"
             c="red"
             style={{ border: "none" }}
-            onClick={() => yjsReconnectFn?.()}
+            onClick={() => yjsReconnectFn.fn?.()}
             aria-label={t("Retry connection")}
           >
             <IconWifiOff size={20} stroke={2} />

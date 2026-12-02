@@ -299,7 +299,7 @@ export default function PageEditor({
             }, 100);
           });
       };
-      setYjsReconnectFn(() => handleManualReconnect);
+      setYjsReconnectFn({ fn: handleManualReconnect });
 
       const handleOnline = () => {
         if (remote.status !== WebSocketStatus.Connected) {
@@ -310,7 +310,7 @@ export default function PageEditor({
 
       return () => {
         window.removeEventListener("online", handleOnline);
-        setYjsReconnectFn(null);
+        setYjsReconnectFn({ fn: null });
         setPageSyncStatus("idle");
         providersRef.current?.remote.destroy();
         providersRef.current?.local.destroy();
