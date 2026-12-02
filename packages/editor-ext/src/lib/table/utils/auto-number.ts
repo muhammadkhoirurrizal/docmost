@@ -186,6 +186,127 @@ export function isTableNumbered(
   return getValidNumberColumn(editor, state) !== null;
 }
 
+/**
+ * Explicitly re-number an existing row-number column (or legacy "No." column)
+ * and restore its compact column width.
+ */
+export function refreshRowNumbers(editor: Editor, startFrom: number = 1): void {
+  if (!editor.isActive("table")) return;
+
+  const { state } = editor;
+  const table = findTableNode(state.doc.resolve(state.selection.anchor));
+  if (!table) return;
+
+  const map = TableMap.get(table.node);
+  const numberedColumn = findValidNumberColumn(table.node, map);
+  if (numberedColumn) {
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        updateAutoNumberCells(editor, startFrom, tr, true, numberedColumn);
+        return true;
+      })
+      .run();
+    return;
+  }
+
+  const legacyHeader = findLegacyNumberHeader(table.node, map);
+  if (legacyHeader) {
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        const currentTable = findTableNode(tr.doc.resolve(tr.selection.anchor));
+        if (!currentTable) return false;
+        updateNumberColumn(editor, currentTable, tr, startFrom, 0, false, true);
+        return true;
+      })
+      .run();
+  }
+}
+
+/**
+ * Remove the row-number column from the active table and reset stale column
+ * widths so the remaining columns return cleanly to their balanced layout.
+ */
+export function removeRowNumbers(editor: Editor): void {
+  if (!editor.isActive("table")) return;
+
+  const { state } = editor;
+  const table = findTableNode(state.doc.resolve(state.selection.anchor));
+  if (!table) return;
+
+  const map = TableMap.get(table.node);
+  const numberedColumn = findValidNumberColumn(table.node, map);
+  let targetColIndex: number | null = numberedColumn?.index ?? null;
+
+  if (targetColIndex === null) {
+    // Fallback: locate any column containing an isRowNumber cell or legacy "No." header
+    for (let col = 0; col < map.width; col++) {
+      const cells = getColumnCells(table.node, map, col);
+      if (cells?.some((cell) => cell.node.attrs.isRowNumber === true)) {
+        targetColIndex = col;
+        break;
+      }
+    }
+    if (targetColIndex === null && findLegacyNumberHeader(table.node, map)) {
+      targetColIndex = 0;
+    }
+  }
+
+  if (targetColIndex === null) return;
+
+  const targetCellOffset = map.map[targetColIndex];
+  if (targetCellOffset === undefined) return;
+
+  // If the table only has 1 column, just clear the isRowNumber markers & widths
+  if (map.width <= 1) {
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        const currentTable = findTableNode(tr.doc.resolve(tr.selection.anchor));
+        if (!currentTable) return false;
+        resetTableCellNumberingAndWidths(currentTable, tr);
+        return true;
+      })
+      .run();
+    return;
+  }
+
+  editor
+    .chain()
+    .focus()
+    .setTextSelection(table.start + targetCellOffset + 1)
+    .deleteColumn()
+    .command(({ tr }) => {
+      const updatedTable = findTableNode(tr.doc.resolve(tr.selection.anchor));
+      if (!updatedTable) return false;
+      resetTableCellNumberingAndWidths(updatedTable, tr);
+      return true;
+    })
+    .run();
+}
+
+function resetTableCellNumberingAndWidths(
+  table: TableInfo,
+  tr: Transaction,
+): void {
+  table.node.descendants((node, pos) => {
+    if (node.type.name === "tableCell" || node.type.name === "tableHeader") {
+      if (node.attrs.isRowNumber || node.attrs.colwidth) {
+        tr.setNodeMarkup(table.start + pos, undefined, {
+          ...node.attrs,
+          isRowNumber: false,
+          colwidth: null,
+        });
+      }
+      return false;
+    }
+  });
+}
+
 function updateNumberColumn(
   editor: Editor,
   table: TableInfo,

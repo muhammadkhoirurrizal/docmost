@@ -3,4 +3,9 @@ export * from "./cell";
 export * from "./header";
 export * from "./table";
 export * from "./dnd";
-export { autoNumberCells } from "./utils/auto-number";
+export {
+  autoNumberCells,
+  isTableNumbered,
+  refreshRowNumbers,
+  removeRowNumbers,
+} from "./utils/auto-number";
