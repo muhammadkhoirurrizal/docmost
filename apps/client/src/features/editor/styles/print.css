@@ -57,6 +57,10 @@
     margin-bottom: 0.25em !important;
   }
 
+  .ProseMirror :is(h1, h2, h3, h4, h5, h6) :is(strong, b) {
+    font-weight: inherit !important;
+  }
+
   .ProseMirror p,
   .ProseMirror ul,
   .ProseMirror ol {

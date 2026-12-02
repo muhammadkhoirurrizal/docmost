@@ -38,6 +38,7 @@ import { useTranslation } from "react-i18next";
 export interface BubbleMenuItem {
   name: string;
   isActive: () => boolean;
+  isDisabled?: () => boolean;
   command: () => void;
   icon: typeof IconBold;
 }
@@ -68,6 +69,7 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
 
       return {
         isBold: ctx.editor.isActive("bold"),
+        isHeading: ctx.editor.isActive("heading"),
         isItalic: ctx.editor.isActive("italic"),
         isUnderline: ctx.editor.isActive("underline"),
         isStrike: ctx.editor.isActive("strike"),
@@ -80,8 +82,13 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
   const items: BubbleMenuItem[] = [
     {
       name: "Bold",
-      isActive: () => editorState?.isBold,
-      command: () => props.editor.chain().focus().toggleBold().run(),
+      isActive: () => !editorState?.isHeading && editorState?.isBold,
+      isDisabled: () => Boolean(editorState?.isHeading),
+      command: () => {
+        if (!editorState?.isHeading) {
+          props.editor.chain().focus().toggleBold().run();
+        }
+      },
       icon: IconBold,
     },
     {
@@ -214,6 +221,7 @@ export const EditorBubbleMenu: FC<EditorBubbleMenuProps> = (props) => {
                     size="lg"
                     radius="0"
                     aria-label={t(item.name)}
+                    disabled={item.isDisabled?.()}
                     className={clsx({ [classes.active]: item.isActive() })}
                     style={{ border: "none" }}
                     onClick={item.command}
