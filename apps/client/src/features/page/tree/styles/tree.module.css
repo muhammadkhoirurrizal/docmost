@@ -42,6 +42,26 @@
        visibility: visible;
     }
 
+    .dragHandle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        flex-shrink: 0;
+        opacity: 0;
+        cursor: grab;
+        color: light-dark(var(--mantine-color-gray-5), var(--mantine-color-dark-2));
+        transition: opacity 120ms ease;
+
+        &:active {
+            cursor: grabbing;
+        }
+    }
+
+    &:hover .dragHandle {
+        opacity: 1;
+    }
+
 }
 
 .node:global(.willReceiveDrop) {

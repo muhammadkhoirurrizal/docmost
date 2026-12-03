@@ -33,6 +33,7 @@ import {
   IconFileExport,
   IconFiles,
   IconFolder,
+  IconGripVertical,
   IconFolderOpen,
   IconLink,
   IconPlus,
@@ -392,41 +393,26 @@ function Node({ node, style, dragHandle, tree }: NodeRendererProps<any>) {
     }, 50);
   };
 
-  if (
-    node.willReceiveDrop &&
-    node.isClosed &&
-    (node.children.length > 0 || node.data.hasChildren)
-  ) {
-    handleLoadChildren(node);
-    setTimeout(() => {
-      if (node.state.willReceiveDrop) {
-        node.open();
-      }
-    }, 650);
-  }
+  useEffect(() => {
+    if (
+      node.willReceiveDrop &&
+      node.isClosed &&
+      (node.children.length > 0 || node.data.hasChildren)
+    ) {
+      handleLoadChildren(node);
+      const timer = setTimeout(() => {
+        if (node.state.willReceiveDrop) {
+          node.open();
+        }
+      }, 650);
+      return () => clearTimeout(timer);
+    }
+  }, [node.willReceiveDrop, node.isClosed]);
 
   const isFolder = node.data.icon === "📁";
   const pageUrl = buildPageUrl(spaceSlug, node.data.slugId, node.data.name);
-  const pointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
-
-  const handleNodePointerDown = (e: React.PointerEvent) => {
-    pointerDownPosRef.current = { x: e.clientX, y: e.clientY };
-  };
-
-  const handleNodeDragStart = (e: React.DragEvent) => {
-    // Prevent accidental micro-drag when clicking a folder to open/close it
-    if (isFolder && pointerDownPosRef.current) {
-      const dx = Math.abs(e.clientX - pointerDownPosRef.current.x);
-      const dy = Math.abs(e.clientY - pointerDownPosRef.current.y);
-      if (dx < 6 && dy < 6) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    }
-  };
 
   const handleNodeClick = (e: React.MouseEvent) => {
-    pointerDownPosRef.current = null;
     if (isFolder) {
       e.preventDefault();
       e.stopPropagation();
@@ -447,14 +433,26 @@ function Node({ node, style, dragHandle, tree }: NodeRendererProps<any>) {
         className={clsx(classes.node, node.state)}
         component={(isFolder ? "div" : Link) as any}
         {...(!isFolder ? { to: pageUrl } : {})}
-        // @ts-ignore
-        ref={node.isEditing ? null : dragHandle}
-        onPointerDown={handleNodePointerDown}
-        onDragStart={handleNodeDragStart}
+        draggable={false}
         onClick={handleNodeClick}
         onMouseEnter={!isFolder ? prefetchPage : undefined}
         onMouseLeave={!isFolder ? cancelPagePrefetch : undefined}
       >
+        {!tree.props.disableDrag && !node.isEditing && (
+          <span
+            // @ts-ignore
+            ref={dragHandle}
+            className={classes.dragHandle}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            title={t("Drag to reorder or move")}
+          >
+            <IconGripVertical size={14} stroke={1.8} />
+          </span>
+        )}
+
         <PageArrow node={node} onExpandTree={() => handleLoadChildren(node)} />
 
         <div onClick={handleEmojiIconClick} style={{ marginRight: "4px" }}>
