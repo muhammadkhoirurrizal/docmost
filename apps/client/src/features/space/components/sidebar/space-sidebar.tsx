@@ -61,6 +61,37 @@ export function SpaceSidebar() {
     key: "docmost.sidebarTopCollapsed",
     defaultValue: false,
   });
+  const [topAreaMaxHeight, setTopAreaMaxHeight] = useLocalStorage<
+    number | null
+  >({
+    key: "docmost.sidebarTopMaxHeight",
+    defaultValue: null,
+  });
+  const topAreaRef = React.useRef<HTMLDivElement>(null);
+
+  const handleDividerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startY = e.clientY;
+    const startHeight =
+      topAreaRef.current?.getBoundingClientRect().height ??
+      topAreaMaxHeight ??
+      220;
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      const nextHeight = Math.round(
+        Math.min(520, Math.max(56, startHeight + (moveEvent.clientY - startY))),
+      );
+      setTopAreaMaxHeight(nextHeight);
+    };
+
+    const handlePointerUp = () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+  };
   const [mobileSidebarOpened] = useAtom(mobileSidebarAtom);
   const toggleMobileSidebar = useToggleSidebar(mobileSidebarAtom);
   const userRole = useUserRole();
@@ -101,36 +132,45 @@ export function SpaceSidebar() {
           />
         </div>
 
-        <div className={classes.section}>
-          <div className={classes.topToggleRow}>
-            <Text size="xs" fw={500} c="dimmed">
-              {t("Menu")}
-            </Text>
-            <Tooltip
-              label={isTopMenuCollapsed ? t("Expand menu") : t("Collapse menu")}
-              withArrow
-              position="right"
-            >
-              <ActionIcon
-                variant="subtle"
-                size={18}
-                color="gray"
-                aria-label={
-                  isTopMenuCollapsed ? t("Expand menu") : t("Collapse menu")
-                }
-                onClick={() => setIsTopMenuCollapsed((v) => !v)}
+        <div
+          ref={topAreaRef}
+          className={classes.topAreaContainer}
+          style={
+            topAreaMaxHeight !== null
+              ? { maxHeight: `${topAreaMaxHeight}px` }
+              : undefined
+          }
+        >
+          <div className={classes.section} style={{ borderBottom: "none", marginBottom: 4 }}>
+            <div className={classes.topToggleRow}>
+              <Text size="xs" fw={500} c="dimmed">
+                {t("Menu")}
+              </Text>
+              <Tooltip
+                label={isTopMenuCollapsed ? t("Expand menu") : t("Collapse menu")}
+                withArrow
+                position="right"
               >
-                {isTopMenuCollapsed ? (
-                  <IconChevronDown size={14} />
-                ) : (
-                  <IconChevronUp size={14} />
-                )}
-              </ActionIcon>
-            </Tooltip>
-          </div>
+                <ActionIcon
+                  variant="subtle"
+                  size={18}
+                  color="gray"
+                  aria-label={
+                    isTopMenuCollapsed ? t("Expand menu") : t("Collapse menu")
+                  }
+                  onClick={() => setIsTopMenuCollapsed((v) => !v)}
+                >
+                  {isTopMenuCollapsed ? (
+                    <IconChevronDown size={14} />
+                  ) : (
+                    <IconChevronUp size={14} />
+                  )}
+                </ActionIcon>
+              </Tooltip>
+            </div>
 
-          <Collapse in={!isTopMenuCollapsed}>
-            <div className={classes.menuItems}>
+            <Collapse in={!isTopMenuCollapsed}>
+              <div className={classes.menuItems}>
             <UnstyledButton
               component={Link}
               to={getSpaceUrl(spaceSlug)}
@@ -222,56 +262,29 @@ export function SpaceSidebar() {
                         <span>{t("Trash")}</span>
                       </div>
                     </UnstyledButton>
-                    <Menu shadow="md" width={200} position="right-start" withArrow offset={10}>
-                      <Menu.Target>
-                        <UnstyledButton className={classes.menu}>
-                          <div className={classes.menuItemInner}>
-                            <IconPlus
-                              size={18}
-                              className={classes.menuItemIcon}
-                              stroke={2}
-                            />
-                            <span>{t("New page")}</span>
-                          </div>
-                        </UnstyledButton>
-                      </Menu.Target>
-
-                      <Menu.Dropdown>
-                        <Menu.Item
-                          leftSection={<IconFileDescription size={16} />}
-                          onClick={() => {
-                            handleCreatePage();
-                            if (mobileSidebarOpened) {
-                              toggleMobileSidebar();
-                            }
-                          }}
-                        >
-                          {t("New page")}
-                        </Menu.Item>
-                        <Menu.Item
-                          leftSection={<IconFolder size={16} />}
-                          onClick={() => {
-                            handleCreateFolder();
-                            if (mobileSidebarOpened) {
-                              toggleMobileSidebar();
-                            }
-                          }}
-                        >
-                          {t("New folder")}
-                        </Menu.Item>
-                      </Menu.Dropdown>
-                    </Menu>
                   </>
                   )}
               </>
             )}
-            </div>
-          </Collapse>
+              </div>
+            </Collapse>
+          </div>
+
+          <FavoriteSidebarList spaceId={space.id} spaceSlug={space.slug} />
         </div>
 
-        {!isTopMenuCollapsed && (
-          <FavoriteSidebarList spaceId={space.id} spaceSlug={space.slug} />
-        )}
+        <Tooltip
+          label={t("Drag to resize · Double-click to reset")}
+          openDelay={500}
+          withArrow
+          position="right"
+        >
+          <div
+            className={classes.resizeDivider}
+            onPointerDown={handleDividerPointerDown}
+            onDoubleClick={() => setTopAreaMaxHeight(null)}
+          />
+        </Tooltip>
 
         <div className={clsx(classes.section, classes.sectionPages)}>
           <Group className={classes.pagesHeader} justify="space-between">
