@@ -2,7 +2,6 @@ import {
   BubbleMenu as BaseBubbleMenu,
   posToDOMRect,
   findParentNode,
-  useEditorState,
 } from "@tiptap/react";
 import { Node as PMNode } from "@tiptap/pm/model";
 import React, { useCallback } from "react";
@@ -27,7 +26,6 @@ import {
 import {
   isCellSelection,
   autoNumberCells,
-  isTableNumbered,
   refreshRowNumbers,
   removeRowNumbers,
 } from "@docmost/editor-ext";
@@ -91,12 +89,6 @@ export const TableMenu = React.memo(
     const deleteRow = useCallback(() => {
       editor.chain().focus().deleteRow().run();
     }, [editor]);
-
-    const isNumbered = useEditorState({
-      editor,
-      selector: (ctx) =>
-        ctx.editor ? isTableNumbered(ctx.editor, ctx.editor.state) : false,
-    });
 
     const addRowNumbers = useCallback(() => {
       autoNumberCells(editor);
@@ -172,42 +164,42 @@ export const TableMenu = React.memo(
             </ActionIcon>
           </Tooltip>
 
-          {!isNumbered ? (
-            <Tooltip position="top" label={t("Row numbers")}>
-              <ActionIcon
-                onClick={addRowNumbers}
-                variant="default"
-                size="lg"
-                aria-label={t("Row numbers")}
-              >
-                <IconListNumbers size={18} />
-              </ActionIcon>
-            </Tooltip>
-          ) : (
-            <>
-              <Tooltip position="top" label={t("Refresh row numbers")}>
-                <ActionIcon
-                  onClick={handleRefreshRowNumbers}
-                  variant="default"
-                  size="lg"
-                  aria-label={t("Refresh row numbers")}
-                >
-                  <IconRefresh size={18} />
-                </ActionIcon>
-              </Tooltip>
+          <Tooltip position="top" label={t("Row numbers")}>
+            <ActionIcon
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={addRowNumbers}
+              variant="default"
+              size="lg"
+              aria-label={t("Row numbers")}
+            >
+              <IconListNumbers size={18} />
+            </ActionIcon>
+          </Tooltip>
 
-              <Tooltip position="top" label={t("Remove row numbers")}>
-                <ActionIcon
-                  onClick={handleRemoveRowNumbers}
-                  variant="default"
-                  size="lg"
-                  aria-label={t("Remove row numbers")}
-                >
-                  <IconPlaylistX size={18} />
-                </ActionIcon>
-              </Tooltip>
-            </>
-          )}
+          <Tooltip position="top" label={t("Refresh row numbers")}>
+            <ActionIcon
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRefreshRowNumbers}
+              variant="default"
+              size="lg"
+              aria-label={t("Refresh row numbers")}
+            >
+              <IconRefresh size={18} />
+            </ActionIcon>
+          </Tooltip>
+
+          <Tooltip position="top" label={t("Remove row numbers")}>
+            <ActionIcon
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRemoveRowNumbers}
+              variant="default"
+              size="lg"
+              c="red"
+              aria-label={t("Remove row numbers")}
+            >
+              <IconPlaylistX size={18} />
+            </ActionIcon>
+          </Tooltip>
 
           <Tooltip position="top" label={t("Delete column")}>
             <ActionIcon

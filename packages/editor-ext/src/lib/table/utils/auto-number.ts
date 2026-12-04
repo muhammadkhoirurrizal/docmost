@@ -186,9 +186,34 @@ export function isTableNumbered(
   return getValidNumberColumn(editor, state) !== null;
 }
 
+function hasLegacyNoHeader(table: Node, map: TableMap): boolean {
+  const firstColumn = getColumnCells(table, map, 0);
+  if (!firstColumn || firstColumn.length === 0) return false;
+  return isLegacyNoCell(firstColumn[0]!.node);
+}
+
 /**
- * Explicitly re-number an existing row-number column (or legacy "No." column)
- * and restore its compact column width.
+ * Return whether the current table has any row-number column (valid, edited/out-of-order
+ * marked column, or any "No" / "No." header column) so UI menus can offer Refresh / Remove.
+ */
+export function hasRowNumberColumn(
+  editor: Editor,
+  state: EditorState = editor.state,
+): boolean {
+  const table = findTableNode(state.doc.resolve(state.selection.anchor));
+  if (!table) return false;
+
+  const map = TableMap.get(table.node);
+  if (findValidNumberColumn(table.node, map) !== null) return true;
+  if (hasAnyRowNumberMarker(table.node)) return true;
+  if (findLegacyNumberHeader(table.node, map) !== null) return true;
+  if (hasLegacyNoHeader(table.node, map)) return true;
+  return false;
+}
+
+/**
+ * Explicitly re-number an existing row-number column (valid, edited/out-of-order
+ * marked column, or legacy "No" column) and restore its compact column width.
  */
 export function refreshRowNumbers(editor: Editor, startFrom: number = 1): void {
   if (!editor.isActive("table")) return;
@@ -211,7 +236,47 @@ export function refreshRowNumbers(editor: Editor, startFrom: number = 1): void {
     return;
   }
 
-  const legacyHeader = findLegacyNumberHeader(table.node, map);
+  // Fallback for a marked column whose numbers were edited/out-of-order
+  let markedColIndex: number | null = null;
+  for (let col = 0; col < map.width; col++) {
+    const cells = getColumnCells(table.node, map, col);
+    if (cells?.some((cell) => cell.node.attrs.isRowNumber === true)) {
+      markedColIndex = col;
+      break;
+    }
+  }
+
+  if (markedColIndex !== null) {
+    const targetIndex = markedColIndex;
+    editor
+      .chain()
+      .focus()
+      .command(({ tr }) => {
+        const currentTable = findTableNode(tr.doc.resolve(tr.selection.anchor));
+        if (!currentTable) return false;
+        const firstCellOffset = TableMap.get(currentTable.node).map[targetIndex];
+        const hasHeader =
+          firstCellOffset !== undefined &&
+          currentTable.node.nodeAt(firstCellOffset)?.type.name === "tableHeader";
+        updateNumberColumn(
+          editor,
+          currentTable,
+          tr,
+          startFrom,
+          targetIndex,
+          true,
+          true,
+          hasHeader,
+        );
+        return true;
+      })
+      .run();
+    return;
+  }
+
+  const legacyHeader =
+    findLegacyNumberHeader(table.node, map) ??
+    (hasLegacyNoHeader(table.node, map) ? true : null);
   if (legacyHeader) {
     editor
       .chain()
@@ -219,7 +284,20 @@ export function refreshRowNumbers(editor: Editor, startFrom: number = 1): void {
       .command(({ tr }) => {
         const currentTable = findTableNode(tr.doc.resolve(tr.selection.anchor));
         if (!currentTable) return false;
-        updateNumberColumn(editor, currentTable, tr, startFrom, 0, false, true);
+        const firstCellOffset = TableMap.get(currentTable.node).map[0];
+        const hasHeader =
+          firstCellOffset !== undefined &&
+          currentTable.node.nodeAt(firstCellOffset)?.type.name === "tableHeader";
+        updateNumberColumn(
+          editor,
+          currentTable,
+          tr,
+          startFrom,
+          0,
+          true,
+          true,
+          hasHeader,
+        );
         return true;
       })
       .run();
@@ -250,7 +328,10 @@ export function removeRowNumbers(editor: Editor): void {
         break;
       }
     }
-    if (targetColIndex === null && findLegacyNumberHeader(table.node, map)) {
+    if (
+      targetColIndex === null &&
+      (findLegacyNumberHeader(table.node, map) || hasLegacyNoHeader(table.node, map))
+    ) {
       targetColIndex = 0;
     }
   }

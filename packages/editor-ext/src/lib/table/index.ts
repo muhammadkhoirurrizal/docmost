@@ -5,6 +5,7 @@ export * from "./table";
 export * from "./dnd";
 export {
   autoNumberCells,
+  hasRowNumberColumn,
   isTableNumbered,
   refreshRowNumbers,
   removeRowNumbers,
