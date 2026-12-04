@@ -4,6 +4,7 @@ import { DOMOutputSpec } from "@tiptap/pm/model";
 
 import {
   getValidNumberColumn,
+  syncTableColgroupWidthsDOM,
   updateAutoNumberCells,
 } from "./utils/auto-number";
 
@@ -65,6 +66,16 @@ export const CustomTable = Table.extend({
       addRowBefore: () => updateAfterRowCommand("addRowBefore"),
       addRowAfter: () => updateAfterRowCommand("addRowAfter"),
       deleteRow: () => updateAfterRowCommand("deleteRow"),
+      deleteColumn:
+        () =>
+        (props: any) => {
+          const command = parentCommands?.deleteColumn;
+          const result = command?.()(props);
+          if (result && props.dispatch) {
+            queueMicrotask(() => syncTableColgroupWidthsDOM(props.editor));
+          }
+          return result;
+        },
     };
   },
 

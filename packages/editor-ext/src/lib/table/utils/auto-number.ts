@@ -368,6 +368,47 @@ export function removeRowNumbers(editor: Editor): void {
       return true;
     })
     .run();
+
+  // Workaround for @tiptap/extension-table TableView.updateColumns bug:
+  // when colwidth becomes null, it sets `min-width` without removing the stale
+  // inline `width: 60px` on <col>, leaving the next column stuck at 60px.
+  syncTableColgroupWidthsDOM(editor);
+}
+
+export function syncTableColgroupWidthsDOM(editor: Editor): void {
+  const { state, view } = editor;
+  const table = findTableNode(state.doc.resolve(state.selection.anchor));
+  if (!table) return;
+
+  const tablePos = table.start - 1;
+  const wrapper = view.nodeDOM(tablePos) as HTMLElement | null;
+  if (!wrapper) return;
+
+  const tableEl =
+    wrapper.tagName === "TABLE" ? wrapper : wrapper.querySelector("table");
+  const colgroup = tableEl?.querySelector("colgroup");
+  const firstRow = table.node.firstChild;
+  if (!tableEl || !colgroup || !firstRow) return;
+
+  const cols = Array.from(colgroup.children) as HTMLElement[];
+  let colIndex = 0;
+  let allFixed = true;
+
+  for (let i = 0; i < firstRow.childCount; i++) {
+    const { colspan, colwidth } = firstRow.child(i).attrs;
+    for (let j = 0; j < colspan; j++, colIndex++) {
+      const width = colwidth && colwidth[j];
+      const colEl = cols[colIndex];
+      if (!width) {
+        allFixed = false;
+        colEl?.style.removeProperty("width");
+      }
+    }
+  }
+
+  if (!allFixed) {
+    tableEl.style.removeProperty("width");
+  }
 }
 
 function resetTableCellNumberingAndWidths(
