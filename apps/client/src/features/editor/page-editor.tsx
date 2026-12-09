@@ -24,12 +24,15 @@ import {
   collabExtensions,
   mainExtensions,
 } from "@/features/editor/extensions/extensions";
-import { useAtom, useSetAtom } from "jotai";
+import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import useCollaborationUrl from "@/features/editor/hooks/use-collaboration-url";
 import { currentUserAtom } from "@/features/user/atoms/current-user-atom";
 import {
+  localPageEditModeAtom,
   pageEditorAtom,
+  pageSyncStatusAtom,
   yjsConnectionStatusAtom,
+  yjsReconnectFnAtom,
   unsavedPageChangesAtom,
 } from "@/features/editor/atoms/editor-atoms";
 import { asideStateAtom } from "@/components/layouts/global/hooks/atoms/sidebar-atom";
@@ -41,6 +44,7 @@ import CommentDialog from "@/features/comment/components/comment-dialog";
 import SuggestionDialog from "@/features/suggestion/components/suggestion-dialog";
 import SuggestionFloatingMenu from "@/features/suggestion/components/suggestion-floating-menu";
 import { useSuggestions } from "@/features/suggestion/hooks/use-suggestions";
+import { useCommentCleanup } from "@/features/editor/hooks/use-comment-cleanup";
 import { EditorBubbleMenu } from "@/features/editor/components/bubble-menu/bubble-menu";
 import TableCellMenu from "@/features/editor/components/table/table-cell-menu.tsx";
 import TableMenu from "@/features/editor/components/table/table-menu.tsx";
@@ -142,6 +146,9 @@ export default function PageEditor({
   const [, setYjsConnectionStatus] = useAtom(
     yjsConnectionStatusAtom,
   );
+  const [pageSyncStatus, setPageSyncStatus] = useAtom(pageSyncStatusAtom);
+  const setYjsReconnectFn = useSetAtom(yjsReconnectFnAtom);
+  const localPageEditMode = useAtomValue(localPageEditModeAtom);
   const menuContainerRef = useRef(null);
   const documentName = `page.${pageId}`;
   const { data: collabQuery, refetch: refetchCollabToken } = useCollabToken();
@@ -151,7 +158,9 @@ export default function PageEditor({
   const { pageSlug } = useParams();
   const slugId = extractPageSlugId(pageSlug);
   const userPageEditMode =
-    currentUser?.user?.settings?.preferences?.pageEditMode ?? PageEditMode.Read;
+    localPageEditMode[pageId] ??
+    currentUser?.user?.settings?.preferences?.pageEditMode ??
+    PageEditMode.Read;
 
   const canScroll = useCallback(
     () => isComponentMounted.current && editorCreated.current,
@@ -184,69 +193,145 @@ export default function PageEditor({
   }, [remoteProvider?.status, isLocalSynced, isRemoteSynced]);
 
   useEffect(() => {
+    if (!collabQuery?.token) return;
+
     if (!providersRef.current) {
       const local = new IndexeddbPersistence(documentName, ydoc);
       local.on("synced", () => setLocalSynced(true));
+      let isRetryingAuth = false;
+
       const remote = new HocuspocusProvider({
         name: documentName,
         url: collaborationURL,
         document: ydoc,
-        token: collabQuery?.token,
+        token: collabQuery.token,
         connect: true,
         preserveConnection: false,
         onAuthenticationFailed: (_auth: onAuthenticationFailedParameters) => {
-          const payload = jwtDecode(collabQuery?.token);
-          const now = Date.now().valueOf() / 1000;
-          const isTokenExpired = now >= payload.exp;
-          if (isTokenExpired) {
-            refetchCollabToken().then((result) => {
-              if (result.data?.token) {
-                remote.disconnect();
+          if (isRetryingAuth) return;
+          isRetryingAuth = true;
+
+          let shouldRefresh = true;
+          try {
+            const currentToken =
+              typeof remote.configuration.token === "string"
+                ? remote.configuration.token
+                : collabQuery?.token;
+            if (currentToken) {
+              const payload = jwtDecode<{ exp?: number }>(currentToken);
+              const now = Date.now().valueOf() / 1000;
+              shouldRefresh = !payload.exp || now >= payload.exp;
+            }
+          } catch {
+            shouldRefresh = true;
+          }
+
+          if (shouldRefresh) {
+            refetchCollabToken()
+              .then((result) => {
+                if (result.data?.token) {
+                  remote.disconnect();
+                  setTimeout(() => {
+                    remote.configuration.token = result.data.token;
+                    remote.connect();
+                  }, 150);
+                }
+              })
+              .finally(() => {
                 setTimeout(() => {
-                  remote.configuration.token = result.data.token;
-                  remote.connect();
-                }, 100);
-              }
-            });
+                  isRetryingAuth = false;
+                }, 1000);
+              });
+          } else {
+            isRetryingAuth = false;
           }
         },
-        onStatus: (status) => {
-          if (status.status === "connected") {
-            setYjsConnectionStatus(status.status);
+        onStatus: ({ status }) => {
+          setYjsConnectionStatus(status);
+          if (status === WebSocketStatus.Disconnected) {
+            setPageSyncStatus(remote.hasUnsyncedChanges ? "offline" : "idle");
+          } else if (status === WebSocketStatus.Connected) {
+            setPageSyncStatus(remote.hasUnsyncedChanges ? "saving" : "saved");
           }
         },
       });
-      remote.on("synced", () => setRemoteSynced(true));
+
+      remote.on("synced", () => {
+        setRemoteSynced(true);
+        if (!remote.hasUnsyncedChanges) {
+          setPageSyncStatus("saved");
+        }
+      });
+
+      remote.on("unsyncedChanges", (count: number) => {
+        if (count > 0) {
+          setPageSyncStatus(
+            remote.status === WebSocketStatus.Connected ? "saving" : "offline",
+          );
+        } else if (remote.status === WebSocketStatus.Connected) {
+          setPageSyncStatus("saved");
+        }
+      });
+
       remote.on("disconnect", () => {
         setYjsConnectionStatus(WebSocketStatus.Disconnected);
+        if (remote.hasUnsyncedChanges) {
+          setPageSyncStatus("offline");
+        }
       });
+
       providersRef.current = { local, remote };
       setProvidersReady(true);
+
+      const handleManualReconnect = () => {
+        setYjsConnectionStatus(WebSocketStatus.Connecting);
+        refetchCollabToken()
+          .then((result) => {
+            if (result.data?.token) {
+              remote.configuration.token = result.data.token;
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            remote.disconnect();
+            setTimeout(() => {
+              remote.connect();
+            }, 100);
+          });
+      };
+      setYjsReconnectFn({ fn: handleManualReconnect });
+
+      const handleOnline = () => {
+        if (remote.status !== WebSocketStatus.Connected) {
+          handleManualReconnect();
+        }
+      };
+      window.addEventListener("online", handleOnline);
+
+      return () => {
+        window.removeEventListener("online", handleOnline);
+        setYjsReconnectFn({ fn: null });
+        setPageSyncStatus("idle");
+        providersRef.current?.remote.destroy();
+        providersRef.current?.local.destroy();
+        providersRef.current = null;
+      };
     } else {
       setProvidersReady(true);
     }
-    // Only destroy on final unmount
-    return () => {
-      providersRef.current?.remote.destroy();
-      providersRef.current?.local.destroy();
-      providersRef.current = null;
-    };
-  }, [pageId]);
+  }, [pageId, Boolean(collabQuery?.token)]);
 
-  /*
   useEffect(() => {
     // Handle token updates by reconnecting with new token
     if (providersRef.current?.remote && collabQuery?.token) {
       const currentToken = providersRef.current.remote.configuration.token;
-      if (currentToken !== collabQuery.token) {
-        // Token has changed, need to reconnect with new token
+      if (currentToken && currentToken !== collabQuery.token) {
         providersRef.current.remote.disconnect();
         providersRef.current.remote.configuration.token = collabQuery.token;
         providersRef.current.remote.connect();
       }
     }
   }, [collabQuery?.token]);
-   */
 
   // Only connect/disconnect on tab/idle, not destroy
   useEffect(() => {
@@ -458,6 +543,8 @@ export default function PageEditor({
     return () => clearTimeout(collabReadyTimeout);
   }, [isRemoteSynced, isLocalSynced, remoteProvider?.status]);
 
+  useCommentCleanup(editor, pageId, Boolean(editable && isRemoteSynced));
+
   useEffect(() => {
     // Only honor user default page edit mode preference and permissions
     if (editor) {
@@ -488,36 +575,22 @@ export default function PageEditor({
     }
   }, [editor, hasUnsavedChanges, pageId, setPageUnsavedChanges]);
 
-  const hasUnsavedChangesRef = useRef(hasUnsavedChanges);
+  const syncStatusRef = useRef(pageSyncStatus);
 
   useEffect(() => {
-    hasUnsavedChangesRef.current = hasUnsavedChanges;
-  }, [hasUnsavedChanges]);
+    syncStatusRef.current = pageSyncStatus;
+  }, [pageSyncStatus]);
 
   useEffect(() => {
-    const handleBeforeUnload = () => {
-      // For window close/refresh, we use fetch with keepalive to ensure the preference update reaches the server
-      if (userPageEditMode === PageEditMode.Edit && editable) {
-        // Attempt to save changes and force history if there are unsaved changes
-        const editorPageId = editor?.storage?.pageId;
-        if (hasUnsavedChangesRef.current && editor && pageId && editorPageId === pageId) {
-          const content = editor.getJSON();
-          const saveBody = JSON.stringify({
-            pageId,
-            content,
-            forceHistorySave: true,
-          });
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      const hasPendingSync =
+        Boolean(providersRef.current?.remote?.hasUnsyncedChanges) ||
+        syncStatusRef.current === "saving" ||
+        syncStatusRef.current === "offline";
 
-          fetch("/api/pages/update", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: saveBody,
-            keepalive: true,
-          });
-        }
-
+      if (hasPendingSync && editable) {
+        event.preventDefault();
+        event.returnValue = "";
       }
     };
 
@@ -526,13 +599,7 @@ export default function PageEditor({
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
     };
-  }, [
-    pageId,
-    userPageEditMode,
-    editor,
-    editable,
-    setPageUnsavedChanges,
-  ]);
+  }, [editable]);
 
   const hasConnectedOnceRef = useRef(false);
   const [showStatic, setShowStatic] = useState(true);

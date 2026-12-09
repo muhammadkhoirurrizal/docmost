@@ -96,6 +96,7 @@ import { MarkdownClipboard } from "@/features/editor/extensions/markdown-clipboa
 import EmojiCommand from "./emoji-command";
 import { countWords } from "alfaaz";
 import InsertLink from "@/features/editor/extensions/link";
+import { NoBoldInHeading } from "@/features/editor/extensions/no-bold-in-heading";
 
 const lowlight = createLowlight(common);
 lowlight.register("mermaid", plaintext);
@@ -125,6 +126,7 @@ export const baseExtensions = [
     },
   }),
   Heading,
+  NoBoldInHeading,
   UniqueID.configure({
     types: ["heading", "paragraph", "dataTable", "kanbanBoard"],
     filterTransaction: (transaction) => !isChangeOrigin(transaction),

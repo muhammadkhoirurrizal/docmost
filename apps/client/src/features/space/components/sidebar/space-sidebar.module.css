@@ -12,27 +12,90 @@
 .section {
     margin-left: calc(var(--mantine-spacing-md) * -1);
     margin-right: calc(var(--mantine-spacing-md) * -1);
-    margin-bottom: var(--mantine-spacing-md);
+    margin-bottom: var(--mantine-spacing-xs);
 
     &:not(:last-of-type) {
         border-bottom: rem(1px) solid light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
     }
 }
 
+.topAreaContainer {
+    flex-shrink: 0;
+    overflow-y: auto;
+    margin-left: calc(var(--mantine-spacing-md) * -1);
+    margin-right: calc(var(--mantine-spacing-md) * -1);
+    padding-left: var(--mantine-spacing-md);
+    padding-right: var(--mantine-spacing-md);
+}
+
+.sectionFavorites {
+    flex-shrink: 0;
+    margin-bottom: var(--mantine-spacing-xs);
+    padding-bottom: rem(6px);
+    border-bottom: none !important;
+}
+
+.favoritesList {
+    padding-left: calc(var(--mantine-spacing-md) - rem(6px));
+    padding-right: calc(var(--mantine-spacing-md) - rem(6px));
+    max-height: 180px;
+    overflow-y: auto;
+}
+
+.resizeDivider {
+    margin-left: calc(var(--mantine-spacing-md) * -1);
+    margin-right: calc(var(--mantine-spacing-md) * -1);
+    margin-bottom: var(--mantine-spacing-xs);
+    height: 7px;
+    display: flex;
+    align-items: center;
+    cursor: row-resize;
+    flex-shrink: 0;
+
+    &::before {
+        content: "";
+        width: 100%;
+        height: 1px;
+        background-color: light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4));
+        transition: background-color 120ms ease, height 120ms ease;
+    }
+
+    &:hover::before,
+    &:active::before {
+        height: 2px;
+        background-color: var(--mantine-color-blue-5);
+    }
+}
+
 .sectionPages {
     margin-bottom: 0;
     overflow-y: hidden;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
 
     .pages {
+        flex: 1;
+        min-height: 0;
         height: 100%;
         padding-bottom: 26px;
     }
 }
 
+.topToggleRow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-left: calc(var(--mantine-spacing-md) + rem(2px));
+    padding-right: var(--mantine-spacing-md);
+    padding-bottom: rem(4px);
+}
+
 .menuItems {
     padding-left: calc(var(--mantine-spacing-md) - var(--mantine-spacing-xs));
     padding-right: calc(var(--mantine-spacing-md) - var(--mantine-spacing-xs));
-    padding-bottom: var(--mantine-spacing-md);
+    padding-bottom: var(--mantine-spacing-xs);
 }
 
 .menu {

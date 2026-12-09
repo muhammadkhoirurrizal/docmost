@@ -2,7 +2,7 @@ import { Text, MantineSize, SegmentedControl } from "@mantine/core";
 import { useAtom } from "jotai";
 import { userAtom } from "@/features/user/atoms/current-user-atom.ts";
 import { updateUser } from "@/features/user/services/user-service.ts";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { PageEditMode } from "@/features/user/types/user.types.ts";
 import {
@@ -10,13 +10,7 @@ import {
   ResponsiveSettingsContent,
   ResponsiveSettingsControl,
 } from "@/components/ui/responsive-settings-row";
-import {
-  lastSavedPageAtom,
-  pageEditorAtom,
-  unsavedPageChangesAtom,
-} from "@/features/editor/atoms/editor-atoms.ts";
-import { useUpdatePageMutation } from "@/features/page/queries/page-query.ts";
-import { notifications } from "@mantine/notifications";
+import { localPageEditModeAtom } from "@/features/editor/atoms/editor-atoms.ts";
 
 export default function PageStatePref() {
   const { t } = useTranslation();
@@ -48,88 +42,47 @@ export function PageStateSegmentedControl({
 }: PageStateSegmentedControlProps) {
   const { t } = useTranslation();
   const [user, setUser] = useAtom(userAtom);
-  const [pageEditor] = useAtom(pageEditorAtom);
-  const [unsavedPageChanges, setUnsavedPageChanges] = useAtom(unsavedPageChangesAtom);
-  const [, setLastSavedPage] = useAtom(lastSavedPageAtom);
-  const updatePageMutation = useUpdatePageMutation();
-  const pageEditMode =
-    user?.settings?.preferences?.pageEditMode ?? PageEditMode.Edit;
-  const [value, setValue] = useState(pageEditMode);
-  const hasUnsavedChanges = pageId ? !!unsavedPageChanges[pageId] : false;
+  const [localPageEditMode, setLocalPageEditMode] = useAtom(
+    localPageEditModeAtom,
+  );
 
-  const clearUnsavedChanges = useCallback(() => {
-    if (!pageId) return;
+  const defaultPageEditMode =
+    (user?.settings?.preferences?.pageEditMode as PageEditMode) ??
+    PageEditMode.Read;
 
-    setUnsavedPageChanges((current) => {
-      const { [pageId]: _removed, ...rest } = current;
-      return rest;
-    });
-  }, [pageId, setUnsavedPageChanges]);
+  const value = pageId
+    ? (localPageEditMode[pageId] ?? defaultPageEditMode)
+    : defaultPageEditMode;
 
   const handleChange = useCallback(
     async (newValue: string) => {
-      // Safety Check: Only save if the editor's internal pageId matches the expected pageId
-      const editorPageId = pageEditor?.storage?.pageId;
-      if (newValue === PageEditMode.Read && pageEditor && pageId) {
-        if (editorPageId !== pageId) {
-          const updatedUser = await updateUser({ pageEditMode: newValue });
-          setValue(newValue);
-          setUser(updatedUser);
-          return;
-        }
+      const mode = newValue as PageEditMode;
 
-        try {
-          const content = pageEditor.getJSON();
-          const savedPage = await updatePageMutation.mutateAsync({
-            pageId,
-            content,
-            forceHistorySave: true,
-          });
-          setLastSavedPage({
-            id: pageId,
-            title: savedPage.title || t("Untitled"),
-            savedAt: Date.now(),
-          });
-          clearUnsavedChanges();
-        } catch {
-          notifications.show({
-            message: t("Failed to save page"),
-            color: "red",
-            position: "top-right",
-          });
-          return; // Don't switch mode if save failed
-        }
+      // In page header: keep Edit/Read local to this browser tab so split tabs
+      // do not conflict or trigger manual REST saves over Yjs autosave.
+      if (pageId) {
+        setLocalPageEditMode((prev) => ({
+          ...prev,
+          [pageId]: mode,
+        }));
+        return;
       }
 
-      const updatedUser = await updateUser({ pageEditMode: newValue });
-      setValue(newValue);
+      // In User Settings: persist as user's default preference.
+      const updatedUser = await updateUser({ pageEditMode: mode });
       setUser(updatedUser);
     },
-    [setUser, pageEditor, pageId, updatePageMutation, setLastSavedPage, clearUnsavedChanges, t]
+    [pageId, setLocalPageEditMode, setUser],
   );
-
-  useEffect(() => {
-    if (pageEditMode !== value) {
-      setValue(pageEditMode);
-    }
-  }, [pageEditMode, value]);
 
   return (
     <SegmentedControl
       size={size}
       value={value}
       onChange={handleChange}
-      color={hasUnsavedChanges ? "orange" : undefined}
       data={[
         { label: t("Edit"), value: PageEditMode.Edit },
-        {
-          label: hasUnsavedChanges ? (
-            <Text span fw={600} c="orange.7" size={size === "xs" ? "xs" : undefined}>
-              {t("Save")}
-            </Text>
-          ) : t("Read"),
-          value: PageEditMode.Read
-        },
+        { label: t("Read"), value: PageEditMode.Read },
       ]}
     />
   );

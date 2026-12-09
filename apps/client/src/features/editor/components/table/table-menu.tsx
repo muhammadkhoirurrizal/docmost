@@ -16,12 +16,19 @@ import {
   IconColumnInsertRight,
   IconColumnRemove,
   IconListNumbers,
+  IconPlaylistX,
+  IconRefresh,
   IconRowInsertBottom,
   IconRowInsertTop,
   IconRowRemove, IconTableColumn, IconTableRow,
   IconTrashX,
 } from '@tabler/icons-react';
-import { isCellSelection, autoNumberCells } from "@docmost/editor-ext";
+import {
+  isCellSelection,
+  autoNumberCells,
+  refreshRowNumbers,
+  removeRowNumbers,
+} from "@docmost/editor-ext";
 import { useTranslation } from "react-i18next";
 
 export const TableMenu = React.memo(
@@ -85,6 +92,14 @@ export const TableMenu = React.memo(
 
     const addRowNumbers = useCallback(() => {
       autoNumberCells(editor);
+    }, [editor]);
+
+    const handleRefreshRowNumbers = useCallback(() => {
+      refreshRowNumbers(editor);
+    }, [editor]);
+
+    const handleRemoveRowNumbers = useCallback(() => {
+      removeRowNumbers(editor);
     }, [editor]);
 
     const deleteTable = useCallback(() => {
@@ -151,12 +166,38 @@ export const TableMenu = React.memo(
 
           <Tooltip position="top" label={t("Row numbers")}>
             <ActionIcon
+              onMouseDown={(e) => e.preventDefault()}
               onClick={addRowNumbers}
               variant="default"
               size="lg"
               aria-label={t("Row numbers")}
             >
               <IconListNumbers size={18} />
+            </ActionIcon>
+          </Tooltip>
+
+          <Tooltip position="top" label={t("Refresh row numbers")}>
+            <ActionIcon
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRefreshRowNumbers}
+              variant="default"
+              size="lg"
+              aria-label={t("Refresh row numbers")}
+            >
+              <IconRefresh size={18} />
+            </ActionIcon>
+          </Tooltip>
+
+          <Tooltip position="top" label={t("Remove row numbers")}>
+            <ActionIcon
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={handleRemoveRowNumbers}
+              variant="default"
+              size="lg"
+              c="red"
+              aria-label={t("Remove row numbers")}
+            >
+              <IconPlaylistX size={18} />
             </ActionIcon>
           </Tooltip>
 

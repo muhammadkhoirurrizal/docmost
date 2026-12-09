@@ -8,6 +8,7 @@ import { Heading, UniqueID } from "@docmost/editor-ext";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { useAtomValue } from "jotai";
 import {
+  localPageEditModeAtom,
   pageEditorAtom,
   titleEditorAtom,
 } from "@/features/editor/atoms/editor-atoms";
@@ -53,8 +54,11 @@ export function TitleEditor({
   const navigate = useNavigate();
   const [activePageId, setActivePageId] = useState(pageId);
   const [currentUser] = useAtom(currentUserAtom);
+  const localPageEditMode = useAtomValue(localPageEditModeAtom);
   const userPageEditMode =
-    currentUser?.user?.settings?.preferences?.pageEditMode ?? PageEditMode.Edit;
+    localPageEditMode[pageId] ??
+    currentUser?.user?.settings?.preferences?.pageEditMode ??
+    PageEditMode.Read;
 
   const titleEditor = useEditor({
     extensions: [

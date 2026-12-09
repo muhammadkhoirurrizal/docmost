@@ -33,6 +33,7 @@ import {
   IconFileExport,
   IconFiles,
   IconFolder,
+  IconGripVertical,
   IconFolderOpen,
   IconLink,
   IconPlus,
@@ -115,7 +116,7 @@ export default function SpaceTree({ spaceId, readOnly }: SpaceTreeProps) {
   const [openTreeNodes, setOpenTreeNodes] = useAtom<OpenMap>(openTreeNodesAtom);
   const rootElement = useRef<HTMLDivElement>();
   const [isRootReady, setIsRootReady] = useState(false);
-  const { ref: sizeRef, width, height: _height } = useElementSize();
+  const { ref: sizeRef, width, height } = useElementSize();
   const mergedRef = useMergedRef((element) => {
     rootElement.current = element;
     if (element && !isRootReady) {
@@ -267,7 +268,7 @@ export default function SpaceTree({ spaceId, readOnly }: SpaceTreeProps) {
           disableEdit={readOnly}
           {...controllers}
           width={width}
-          height={rootElement.current.clientHeight}
+          height={height || rootElement.current.clientHeight}
           ref={(ref) => {
             treeApiRef.current = ref;
             if (ref) {
@@ -392,18 +393,21 @@ function Node({ node, style, dragHandle, tree }: NodeRendererProps<any>) {
     }, 50);
   };
 
-  if (
-    node.willReceiveDrop &&
-    node.isClosed &&
-    (node.children.length > 0 || node.data.hasChildren)
-  ) {
-    handleLoadChildren(node);
-    setTimeout(() => {
-      if (node.state.willReceiveDrop) {
-        node.open();
-      }
-    }, 650);
-  }
+  useEffect(() => {
+    if (
+      node.willReceiveDrop &&
+      node.isClosed &&
+      (node.children.length > 0 || node.data.hasChildren)
+    ) {
+      handleLoadChildren(node);
+      const timer = setTimeout(() => {
+        if (node.state.willReceiveDrop) {
+          node.open();
+        }
+      }, 650);
+      return () => clearTimeout(timer);
+    }
+  }, [node.willReceiveDrop, node.isClosed]);
 
   const isFolder = node.data.icon === "📁";
   const pageUrl = buildPageUrl(spaceSlug, node.data.slugId, node.data.name);
@@ -429,12 +433,26 @@ function Node({ node, style, dragHandle, tree }: NodeRendererProps<any>) {
         className={clsx(classes.node, node.state)}
         component={(isFolder ? "div" : Link) as any}
         {...(!isFolder ? { to: pageUrl } : {})}
-        // @ts-ignore
-        ref={node.isEditing ? null : dragHandle}
+        draggable={false}
         onClick={handleNodeClick}
         onMouseEnter={!isFolder ? prefetchPage : undefined}
         onMouseLeave={!isFolder ? cancelPagePrefetch : undefined}
       >
+        {!tree.props.disableDrag && !node.isEditing && (
+          <span
+            // @ts-ignore
+            ref={dragHandle}
+            className={classes.dragHandle}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            title={t("Drag to reorder or move")}
+          >
+            <IconGripVertical size={14} stroke={1.8} />
+          </span>
+        )}
+
         <PageArrow node={node} onExpandTree={() => handleLoadChildren(node)} />
 
         <div onClick={handleEmojiIconClick} style={{ marginRight: "4px" }}>
@@ -988,6 +1006,12 @@ function PageArrow({ node, onExpandTree }: PageArrowProps) {
       size={20}
       variant="subtle"
       c="gray"
+      draggable={false}
+      onMouseDown={(e) => e.stopPropagation()}
+      onDragStart={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
